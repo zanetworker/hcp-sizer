@@ -72,8 +72,8 @@ func calculateRequiredWorkers(MaxHCPs, workerCPUs, workerMemory, workerPods, max
 
 	var minNodesByCPUUsage, minNodesByMemoryUsage float64
 	if useLoadBased {
-		minNodesByCPUUsage = (idleCPUUsage + (apiRate/1000)*incrementalCPUUsagePer1KQPS) / workerCPUs
-		minNodesByMemoryUsage = (idleMemoryUsage + (apiRate/1000)*incrementalMemUsagePer1KQPS) / workerMemory
+		minNodesByCPUUsage = ((apiRate / 1000) * incrementalCPUUsagePer1KQPS) / (workerCPUs - idleCPUUsage)
+		minNodesByMemoryUsage = ((apiRate / 1000) * incrementalMemUsagePer1KQPS) / (workerMemory - idleMemoryUsage)
 	} else {
 		minNodesByCPUUsage = minNodesByCPU
 		minNodesByMemoryUsage = minNodesByMemory
