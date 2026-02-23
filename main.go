@@ -9,6 +9,7 @@ import (
 	"github.com/fatih/color"
 	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 // Check https://access.redhat.com/documentation/en-us/red_hat_advanced_cluster_management_for_kubernetes/2.9/html/clusters/cluster_mce_overview#hosted-sizing-guidance
@@ -46,6 +47,36 @@ type ServerResources struct {
 	HCPlimit              string
 	totalNodes            float64
 	totalHCPs             float64
+}
+
+// Config represents the YAML configuration file structure
+type Config struct {
+	Mode               string             `yaml:"mode"`               // "standard" or "reverse"
+	CalculationMethod  string             `yaml:"calculation_method"` // "request" or "load"
+	Worker             WorkerConfig       `yaml:"worker"`
+	Cluster            ClusterConfig      `yaml:"cluster"`
+	APIRate            float64            `yaml:"api_rate,omitempty"`
+	ControlPlaneColocated bool            `yaml:"control_plane_colocated"`
+	AdditionalWorkloads AdditionalWorkloads `yaml:"additional_workloads,omitempty"`
+}
+
+type WorkerConfig struct {
+	CPUs     float64 `yaml:"cpus"`
+	Memory   float64 `yaml:"memory"`
+	MaxPods  float64 `yaml:"max_pods"`
+}
+
+type ClusterConfig struct {
+	PodCount  float64 `yaml:"pod_count"`
+	NumNodes  float64 `yaml:"num_nodes,omitempty"`  // for standard mode
+	NumHCPs   float64 `yaml:"num_hcps,omitempty"`   // for reverse mode
+}
+
+type AdditionalWorkloads struct {
+	Enabled bool    `yaml:"enabled"`
+	CPUs    float64 `yaml:"cpus,omitempty"`
+	Memory  float64 `yaml:"memory,omitempty"`
+	Pods    float64 `yaml:"pods,omitempty"`
 }
 
 // Linear regression constants for ETCD storage calculation derived from performance and scale regression fitting
@@ -215,16 +246,165 @@ func promptForSelection(promptLabel string, items []string) int {
 
 var reverseMode bool
 var discoverMode bool
+var configFile string
 
 func init() {
 	rootCmd.PersistentFlags().BoolVarP(&discoverMode, "discover", "d", false, "Run the application in discover mode")
 	rootCmd.PersistentFlags().BoolVarP(&reverseMode, "reverse", "r", false, "Run the application in reverse mode")
+	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "Path to YAML configuration file")
+}
+
+// loadConfig reads and parses the YAML configuration file
+func loadConfig(filename string) (*Config, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+
+	var config Config
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("failed to parse YAML: %w", err)
+	}
+
+	// Validate configuration
+	if err := validateConfig(&config); err != nil {
+		return nil, err
+	}
+
+	return &config, nil
+}
+
+// validateConfig validates the configuration values
+func validateConfig(config *Config) error {
+	if config.Mode != "standard" && config.Mode != "reverse" {
+		return fmt.Errorf("invalid mode: %s (must be 'standard' or 'reverse')", config.Mode)
+	}
+
+	if config.CalculationMethod != "request" && config.CalculationMethod != "load" {
+		return fmt.Errorf("invalid calculation_method: %s (must be 'request' or 'load')", config.CalculationMethod)
+	}
+
+	if config.Worker.CPUs <= 0 {
+		return fmt.Errorf("worker.cpus must be greater than 0")
+	}
+
+	if config.Worker.Memory <= 0 {
+		return fmt.Errorf("worker.memory must be greater than 0")
+	}
+
+	if config.Worker.MaxPods <= 0 {
+		return fmt.Errorf("worker.max_pods must be greater than 0")
+	}
+
+	if config.Cluster.PodCount < 0 {
+		return fmt.Errorf("cluster.pod_count must be non-negative")
+	}
+
+	if config.Mode == "standard" && config.Cluster.NumNodes <= 0 {
+		return fmt.Errorf("cluster.num_nodes must be greater than 0 in standard mode")
+	}
+
+	if config.Mode == "reverse" && config.Cluster.NumHCPs <= 0 {
+		return fmt.Errorf("cluster.num_hcps must be greater than 0 in reverse mode")
+	}
+
+	if config.CalculationMethod == "load" && config.APIRate <= 0 {
+		return fmt.Errorf("api_rate must be greater than 0 when using load-based calculation")
+	}
+
+	if config.AdditionalWorkloads.Enabled {
+		if config.AdditionalWorkloads.CPUs < 0 {
+			return fmt.Errorf("additional_workloads.cpus must be non-negative")
+		}
+		if config.AdditionalWorkloads.Memory < 0 {
+			return fmt.Errorf("additional_workloads.memory must be non-negative")
+		}
+		if config.AdditionalWorkloads.Pods < 0 {
+			return fmt.Errorf("additional_workloads.pods must be non-negative")
+		}
+	}
+
+	return nil
+}
+
+// runWithConfig executes the application using the provided configuration
+func runWithConfig(config *Config) {
+	resources := ServerResources{
+		WorkerCPUs:            config.Worker.CPUs,
+		WorkerMemory:          config.Worker.Memory,
+		MaxPods:               config.Worker.MaxPods,
+		PodCount:              config.Cluster.PodCount,
+		APIRate:               config.APIRate,
+		UseLoadBased:          config.CalculationMethod == "load",
+		ControlPlaneColocated: config.ControlPlaneColocated,
+		ContainsWorkloads:     config.AdditionalWorkloads.Enabled,
+	}
+
+	yellow := color.New(color.FgYellow)
+	italicYellow := yellow.Add(color.Italic)
+
+	if config.Mode == "reverse" {
+		resources.totalHCPs = config.Cluster.NumHCPs
+
+		additionalWorkloadsCPUs := 0.0
+		additionalWorkloadsMemory := 0.0
+		additionalWorkloadsPods := 0.0
+
+		if config.AdditionalWorkloads.Enabled {
+			additionalWorkloadsCPUs = config.AdditionalWorkloads.CPUs
+			additionalWorkloadsMemory = config.AdditionalWorkloads.Memory
+			additionalWorkloadsPods = config.AdditionalWorkloads.Pods
+		}
+
+		resources.totalNodes, resources.HCPlimit = calculateRequiredNodes(
+			resources.totalHCPs,
+			resources.WorkerCPUs,
+			resources.WorkerMemory,
+			additionalWorkloadsCPUs,
+			additionalWorkloadsMemory,
+			additionalWorkloadsPods,
+			resources.MaxPods,
+			resources.APIRate,
+			resources.ControlPlaneColocated,
+			resources.UseLoadBased)
+
+		resources.EtcdStorage = calculateETCDStorage(resources.PodCount)
+
+		// Print the results
+		italicYellow.Printf("Estimated minimum infra nodes that are required in the hosting cluster: %.2f\n", math.Floor(resources.totalNodes))
+		italicYellow.Printf("Estimated HCP ETCD Storage Requirement: %.3f GiB\n", resources.EtcdStorage)
+		italicYellow.Printf("Limiting Resource: %s\n", resources.HCPlimit)
+	} else {
+		// Standard mode
+		resources.totalNodes = config.Cluster.NumNodes
+
+		resources.MaxHCPs, resources.HCPlimit = calculateMaxHCPs(resources.WorkerCPUs, resources.WorkerMemory, resources.MaxPods, resources.APIRate, resources.UseLoadBased)
+		resources.EtcdStorage = calculateETCDStorage(resources.PodCount)
+		resources.totalHCPs = resources.totalNodes * math.Floor(resources.MaxHCPs)
+
+		// Print the results
+		italicYellow.Printf("Maximum HCPs that can be hosted per node: %.2f\n", math.Floor(resources.MaxHCPs))
+		italicYellow.Printf("Estimated HCPs that can be hosted in the hosting cluster: %.2f\n", math.Floor(resources.totalHCPs))
+		italicYellow.Printf("Estimated HCP ETCD Storage Requirement: %.3f GiB\n", resources.EtcdStorage)
+		italicYellow.Printf("Limiting Resource: %s\n", resources.HCPlimit)
+	}
 }
 
 var rootCmd = &cobra.Command{
 	Use:   "hcp-sizer",
 	Short: "An HCP Sizing Calculator based on Science!",
 	Run: func(cmd *cobra.Command, args []string) {
+		// If config file is provided, use config-based mode
+		if configFile != "" {
+			config, err := loadConfig(configFile)
+			if err != nil {
+				fmt.Printf("Error loading config: %v\n", err)
+				os.Exit(1)
+			}
+			runWithConfig(config)
+			return
+		}
+
 		resources := ServerResources{}
 		if reverseMode {
 			// In this mode we request the number of required HCPs and we provide an estimate for dedicated infra nodes

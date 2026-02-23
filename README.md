@@ -77,7 +77,122 @@ Or, using the shorthand flag version:
     
 ```sh
 ./hcp-sizer -r
-``` 
+```
+
+## Run with YAML Configuration File
+
+The HCP Sizer now supports a non-interactive mode where you can provide all parameters via a YAML configuration file. This is ideal for automation, CI/CD pipelines, or when you want to version-control your sizing configurations.
+
+### How to Use Config Mode
+
+To run the HCP Sizer with a YAML configuration file, use the `-c` or `--config` flag:
+
+```sh
+./hcp-sizer --config your-config.yaml
+```
+
+Or, using the shorthand flag version:
+
+```sh
+./hcp-sizer -c your-config.yaml
+```
+
+### Configuration File Format
+
+The YAML configuration file supports both **standard mode** (calculate max HCPs) and **reverse mode** (calculate required nodes).
+
+#### Example: Standard Mode Configuration
+
+```yaml
+# Calculate maximum HCPs that can be hosted
+mode: "standard"
+calculation_method: "request"  # or "load"
+
+worker:
+  cpus: 16
+  memory: 64
+  max_pods: 250
+
+cluster:
+  pod_count: 1000
+  num_nodes: 10
+
+control_plane_colocated: false
+
+additional_workloads:
+  enabled: false
+```
+
+#### Example: Reverse Mode Configuration
+
+```yaml
+# Calculate minimum nodes required
+mode: "reverse"
+calculation_method: "request"  # or "load"
+
+worker:
+  cpus: 16
+  memory: 64
+  max_pods: 250
+
+cluster:
+  pod_count: 1000
+  num_hcps: 50
+
+control_plane_colocated: false
+
+additional_workloads:
+  enabled: true
+  cpus: 4
+  memory: 16
+  pods: 50
+```
+
+#### Example: Load-Based Calculation
+
+```yaml
+mode: "standard"
+calculation_method: "load"
+
+worker:
+  cpus: 32
+  memory: 128
+  max_pods: 500
+
+cluster:
+  pod_count: 2000
+  num_nodes: 6
+
+api_rate: 5000  # Required for load-based calculation
+
+control_plane_colocated: true
+```
+
+### Configuration Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `mode` | string | Yes | Either `"standard"` or `"reverse"` |
+| `calculation_method` | string | Yes | Either `"request"` (resource requests) or `"load"` (QPS-based) |
+| `worker.cpus` | number | Yes | Number of vCPUs on the worker node |
+| `worker.memory` | number | Yes | Memory in GiB on the worker node |
+| `worker.max_pods` | number | Yes | Maximum pods per node (usually 250 or 500) |
+| `cluster.pod_count` | number | Yes | Total pods planned (for ETCD storage calculation) |
+| `cluster.num_nodes` | number | Yes (standard mode) | Number of nodes in hosting cluster |
+| `cluster.num_hcps` | number | Yes (reverse mode) | Number of HCPs to host |
+| `api_rate` | number | Yes (if load-based) | API rate in QPS |
+| `control_plane_colocated` | boolean | No | Whether control planes run on worker nodes (default: false) |
+| `additional_workloads.enabled` | boolean | No | Whether additional workloads are present (default: false) |
+| `additional_workloads.cpus` | number | No | Total vCPUs consumed by additional workloads |
+| `additional_workloads.memory` | number | No | Total memory in GiB consumed by additional workloads |
+| `additional_workloads.pods` | number | No | Total pods used by additional workloads |
+
+### Example Configuration Files
+
+Example configuration files are provided in the repository:
+- `config-example-standard.yaml` - Standard mode with request-based calculation
+- `config-example-reverse.yaml` - Reverse mode with additional workloads
+- `config-example-load-based.yaml` - Load-based calculation example
 
 # Use the release binaries
 

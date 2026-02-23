@@ -1,0 +1,34 @@
+# Example configuration for HCP Sizer - Standard Mode
+# This mode calculates the maximum number of HCPs that can be hosted on your cluster
+
+# Mode: "standard" or "reverse"
+mode: "standard"
+
+# Calculation method: "request" (resource requests) or "load" (actual load based on QPS)
+calculation_method: "request"
+
+# Worker node specifications
+worker:
+  cpus: 16          # Number of vCPUs on the worker node
+  memory: 64        # Memory in GiB on the worker node
+  max_pods: 250     # Maximum number of pods per node (usually 250 or 500)
+
+# Cluster configuration
+cluster:
+  pod_count: 1000   # Total number of pods you plan to run (for ETCD storage calculation)
+  num_nodes: 10     # Number of nodes in your hosting cluster
+
+# API rate (QPS) - Required when using "load" calculation method
+# Hint: Low: 0-1000, Medium: 1000-5000, High: 5000-10000, Very High: 10000-20000
+# api_rate: 5000
+
+# Whether control planes of the hosting cluster are colocated on worker nodes
+control_plane_colocated: false
+
+# Additional workloads configuration (optional)
+# Set enabled to true if you're colocating additional workloads like ACM, Quay, Argo, etc.
+additional_workloads:
+  enabled: false
+  cpus: 0
+  memory: 0
+  pods: 0

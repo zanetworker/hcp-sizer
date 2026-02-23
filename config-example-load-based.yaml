@@ -1,0 +1,31 @@
+# Example configuration for HCP Sizer - Load-Based Calculation
+# This example shows how to use load-based calculation with API rate (QPS)
+
+# Mode: "standard" or "reverse"
+mode: "standard"
+
+# Calculation method: "request" (resource requests) or "load" (actual load based on QPS)
+calculation_method: "load"
+
+# Worker node specifications
+worker:
+  cpus: 32          # Number of vCPUs on the worker node
+  memory: 128       # Memory in GiB on the worker node
+  max_pods: 500     # Maximum number of pods per node (usually 250 or 500)
+
+# Cluster configuration
+cluster:
+  pod_count: 2000   # Total number of pods you plan to run (for ETCD storage calculation)
+  num_nodes: 6      # Number of nodes in your hosting cluster
+
+# API rate (QPS) - REQUIRED when using "load" calculation method
+# Query to estimate QPS: sum(rate(apiserver_request_total{namespace=~"clusters-$name*"}[2m])) by (namespace)
+# Hint: Low: 0-1000, Medium: 1000-5000, High: 5000-10000, Very High: 10000-20000
+api_rate: 5000
+
+# Whether control planes of the hosting cluster are colocated on worker nodes
+control_plane_colocated: true
+
+# Additional workloads configuration (optional)
+additional_workloads:
+  enabled: false
