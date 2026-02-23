@@ -62,6 +62,22 @@ When running in daemon mode, the application performs the following actions:
 * This process is done once, immediately after the application starts.
 * Logging and Output
 
+## Run in Reverse Mode
+
+The HCP Sizer application has a special '_reverse_' mode, which allows it to be used to determine the minimum number of nodes required to host a certain amount of HCP with similar inputs request for the standard working mode.
+
+### How to Start in Reverse Mode
+To run the HCP Sizer in _reverse_ mode, use the -r or --reverse flag when starting the application. Here's how you can do it:
+
+```sh 
+./hcp-sizer --reverse
+````
+
+Or, using the shorthand flag version:
+    
+```sh
+./hcp-sizer -r
+``` 
 
 # Use the release binaries
 
