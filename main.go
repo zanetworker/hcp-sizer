@@ -49,27 +49,27 @@ type ServerResources struct {
 	totalHCPs             float64
 }
 
-// Config represents the YAML configuration file structure
-type Config struct {
-	Mode               string             `yaml:"mode"`               // "standard" or "reverse"
-	CalculationMethod  string             `yaml:"calculation_method"` // "request" or "load"
-	Worker             WorkerConfig       `yaml:"worker"`
-	Cluster            ClusterConfig      `yaml:"cluster"`
-	APIRate            float64            `yaml:"api_rate,omitempty"`
-	ControlPlaneColocated bool            `yaml:"control_plane_colocated"`
-	AdditionalWorkloads AdditionalWorkloads `yaml:"additional_workloads,omitempty"`
+// Input represents the YAML configuration file structure
+type Input struct {
+	Mode                  string              `yaml:"mode"`               // "standard" or "reverse"
+	CalculationMethod     string              `yaml:"calculation_method"` // "request" or "load"
+	Worker                WorkerConfig        `yaml:"worker"`
+	Cluster               ClusterConfig       `yaml:"cluster"`
+	APIRate               float64             `yaml:"api_rate,omitempty"`
+	ControlPlaneColocated bool                `yaml:"control_plane_colocated"`
+	AdditionalWorkloads   AdditionalWorkloads `yaml:"additional_workloads,omitempty"`
 }
 
 type WorkerConfig struct {
-	CPUs     float64 `yaml:"cpus"`
-	Memory   float64 `yaml:"memory"`
-	MaxPods  float64 `yaml:"max_pods"`
+	CPUs    float64 `yaml:"cpus"`
+	Memory  float64 `yaml:"memory"`
+	MaxPods float64 `yaml:"max_pods"`
 }
 
 type ClusterConfig struct {
-	PodCount  float64 `yaml:"pod_count"`
-	NumNodes  float64 `yaml:"num_nodes,omitempty"`  // for standard mode
-	NumHCPs   float64 `yaml:"num_hcps,omitempty"`   // for reverse mode
+	PodCount float64 `yaml:"pod_count"`
+	NumNodes float64 `yaml:"num_nodes,omitempty"` // for standard mode
+	NumHCPs  float64 `yaml:"num_hcps,omitempty"`  // for reverse mode
 }
 
 type AdditionalWorkloads struct {
@@ -254,72 +254,72 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "Path to YAML configuration file")
 }
 
-// loadConfig reads and parses the YAML configuration file
-func loadConfig(filename string) (*Config, error) {
+// loadInput reads and parses the YAML configuration file
+func loadInput(filename string) (*Input, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read config file: %w", err)
+		return nil, fmt.Errorf("failed to read input file: %w", err)
 	}
 
-	var config Config
-	if err := yaml.Unmarshal(data, &config); err != nil {
+	var input Input
+	if err := yaml.Unmarshal(data, &input); err != nil {
 		return nil, fmt.Errorf("failed to parse YAML: %w", err)
 	}
 
 	// Validate configuration
-	if err := validateConfig(&config); err != nil {
+	if err := validateInput(&input); err != nil {
 		return nil, err
 	}
 
-	return &config, nil
+	return &input, nil
 }
 
-// validateConfig validates the configuration values
-func validateConfig(config *Config) error {
-	if config.Mode != "standard" && config.Mode != "reverse" {
-		return fmt.Errorf("invalid mode: %s (must be 'standard' or 'reverse')", config.Mode)
+// validateInput validates the configuration values
+func validateInput(input *Input) error {
+	if input.Mode != "standard" && input.Mode != "reverse" {
+		return fmt.Errorf("invalid mode: %s (must be 'standard' or 'reverse')", input.Mode)
 	}
 
-	if config.CalculationMethod != "request" && config.CalculationMethod != "load" {
-		return fmt.Errorf("invalid calculation_method: %s (must be 'request' or 'load')", config.CalculationMethod)
+	if input.CalculationMethod != "request" && input.CalculationMethod != "load" {
+		return fmt.Errorf("invalid calculation_method: %s (must be 'request' or 'load')", input.CalculationMethod)
 	}
 
-	if config.Worker.CPUs <= 0 {
+	if input.Worker.CPUs <= 0 {
 		return fmt.Errorf("worker.cpus must be greater than 0")
 	}
 
-	if config.Worker.Memory <= 0 {
+	if input.Worker.Memory <= 0 {
 		return fmt.Errorf("worker.memory must be greater than 0")
 	}
 
-	if config.Worker.MaxPods <= 0 {
+	if input.Worker.MaxPods <= 0 {
 		return fmt.Errorf("worker.max_pods must be greater than 0")
 	}
 
-	if config.Cluster.PodCount < 0 {
+	if input.Cluster.PodCount < 0 {
 		return fmt.Errorf("cluster.pod_count must be non-negative")
 	}
 
-	if config.Mode == "standard" && config.Cluster.NumNodes <= 0 {
+	if input.Mode == "standard" && input.Cluster.NumNodes <= 0 {
 		return fmt.Errorf("cluster.num_nodes must be greater than 0 in standard mode")
 	}
 
-	if config.Mode == "reverse" && config.Cluster.NumHCPs <= 0 {
+	if input.Mode == "reverse" && input.Cluster.NumHCPs <= 0 {
 		return fmt.Errorf("cluster.num_hcps must be greater than 0 in reverse mode")
 	}
 
-	if config.CalculationMethod == "load" && config.APIRate <= 0 {
+	if input.CalculationMethod == "load" && input.APIRate <= 0 {
 		return fmt.Errorf("api_rate must be greater than 0 when using load-based calculation")
 	}
 
-	if config.AdditionalWorkloads.Enabled {
-		if config.AdditionalWorkloads.CPUs < 0 {
+	if input.AdditionalWorkloads.Enabled {
+		if input.AdditionalWorkloads.CPUs < 0 {
 			return fmt.Errorf("additional_workloads.cpus must be non-negative")
 		}
-		if config.AdditionalWorkloads.Memory < 0 {
+		if input.AdditionalWorkloads.Memory < 0 {
 			return fmt.Errorf("additional_workloads.memory must be non-negative")
 		}
-		if config.AdditionalWorkloads.Pods < 0 {
+		if input.AdditionalWorkloads.Pods < 0 {
 			return fmt.Errorf("additional_workloads.pods must be non-negative")
 		}
 	}
@@ -327,33 +327,33 @@ func validateConfig(config *Config) error {
 	return nil
 }
 
-// runWithConfig executes the application using the provided configuration
-func runWithConfig(config *Config) {
+// runWithInput executes the application using the provided configuration
+func runWithInput(input *Input) {
 	resources := ServerResources{
-		WorkerCPUs:            config.Worker.CPUs,
-		WorkerMemory:          config.Worker.Memory,
-		MaxPods:               config.Worker.MaxPods,
-		PodCount:              config.Cluster.PodCount,
-		APIRate:               config.APIRate,
-		UseLoadBased:          config.CalculationMethod == "load",
-		ControlPlaneColocated: config.ControlPlaneColocated,
-		ContainsWorkloads:     config.AdditionalWorkloads.Enabled,
+		WorkerCPUs:            input.Worker.CPUs,
+		WorkerMemory:          input.Worker.Memory,
+		MaxPods:               input.Worker.MaxPods,
+		PodCount:              input.Cluster.PodCount,
+		APIRate:               input.APIRate,
+		UseLoadBased:          input.CalculationMethod == "load",
+		ControlPlaneColocated: input.ControlPlaneColocated,
+		ContainsWorkloads:     input.AdditionalWorkloads.Enabled,
 	}
 
 	yellow := color.New(color.FgYellow)
 	italicYellow := yellow.Add(color.Italic)
 
-	if config.Mode == "reverse" {
-		resources.totalHCPs = config.Cluster.NumHCPs
+	if input.Mode == "reverse" {
+		resources.totalHCPs = input.Cluster.NumHCPs
 
 		additionalWorkloadsCPUs := 0.0
 		additionalWorkloadsMemory := 0.0
 		additionalWorkloadsPods := 0.0
 
-		if config.AdditionalWorkloads.Enabled {
-			additionalWorkloadsCPUs = config.AdditionalWorkloads.CPUs
-			additionalWorkloadsMemory = config.AdditionalWorkloads.Memory
-			additionalWorkloadsPods = config.AdditionalWorkloads.Pods
+		if input.AdditionalWorkloads.Enabled {
+			additionalWorkloadsCPUs = input.AdditionalWorkloads.CPUs
+			additionalWorkloadsMemory = input.AdditionalWorkloads.Memory
+			additionalWorkloadsPods = input.AdditionalWorkloads.Pods
 		}
 
 		resources.totalNodes, resources.HCPlimit = calculateRequiredNodes(
@@ -376,7 +376,7 @@ func runWithConfig(config *Config) {
 		italicYellow.Printf("Limiting Resource: %s\n", resources.HCPlimit)
 	} else {
 		// Standard mode
-		resources.totalNodes = config.Cluster.NumNodes
+		resources.totalNodes = input.Cluster.NumNodes
 
 		resources.MaxHCPs, resources.HCPlimit = calculateMaxHCPs(resources.WorkerCPUs, resources.WorkerMemory, resources.MaxPods, resources.APIRate, resources.UseLoadBased)
 		resources.EtcdStorage = calculateETCDStorage(resources.PodCount)
@@ -394,14 +394,14 @@ var rootCmd = &cobra.Command{
 	Use:   "hcp-sizer",
 	Short: "An HCP Sizing Calculator based on Science!",
 	Run: func(cmd *cobra.Command, args []string) {
-		// If config file is provided, use config-based mode
+		// If input file is provided, use config-based mode
 		if configFile != "" {
-			config, err := loadConfig(configFile)
+			config, err := loadInput(configFile)
 			if err != nil {
 				fmt.Printf("Error loading config: %v\n", err)
 				os.Exit(1)
 			}
-			runWithConfig(config)
+			runWithInput(config)
 			return
 		}
 

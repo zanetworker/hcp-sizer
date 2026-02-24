@@ -83,23 +83,23 @@ Or, using the shorthand flag version:
 
 The HCP Sizer now supports a non-interactive mode where you can provide all parameters via a YAML configuration file. This is ideal for automation, CI/CD pipelines, or when you want to version-control your sizing configurations.
 
-### How to Use Config Mode
+### How to Use Input Mode
 
-To run the HCP Sizer with a YAML configuration file, use the `-c` or `--config` flag:
+To run the HCP Sizer with a YAML input file, use the `-i` or `--input` flag:
 
 ```sh
-./hcp-sizer --config your-config.yaml
+./hcp-sizer --input your-input.yaml
 ```
 
 Or, using the shorthand flag version:
 
 ```sh
-./hcp-sizer -c your-config.yaml
+./hcp-sizer -i your-input.yaml
 ```
 
-### Configuration File Format
+### Input File Format
 
-The YAML configuration file supports both **standard mode** (calculate max HCPs) and **reverse mode** (calculate required nodes).
+The YAML input file supports both **standard mode** (calculate max HCPs) and **reverse mode** (calculate required nodes).
 
 #### Example: Standard Mode Configuration
 
@@ -123,7 +123,7 @@ additional_workloads:
   enabled: false
 ```
 
-#### Example: Reverse Mode Configuration
+#### Example: Reverse Mode Input
 
 ```yaml
 # Calculate minimum nodes required
@@ -168,7 +168,7 @@ api_rate: 5000  # Required for load-based calculation
 control_plane_colocated: true
 ```
 
-### Configuration Parameters
+### Input Parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -187,9 +187,9 @@ control_plane_colocated: true
 | `additional_workloads.memory` | number | No | Total memory in GiB consumed by additional workloads |
 | `additional_workloads.pods` | number | No | Total pods used by additional workloads |
 
-### Example Configuration Files
+### Example Input Files
 
-Example configuration files are provided in the repository:
+Example input files are provided in the repository:
 - `config-example-standard.yaml` - Standard mode with request-based calculation
 - `config-example-reverse.yaml` - Reverse mode with additional workloads
 - `config-example-load-based.yaml` - Load-based calculation example
